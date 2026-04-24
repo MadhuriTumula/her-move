@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      // Ensure the user has verified their email for security
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Entity Validations
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.email == request.auth.token.email &&
+             data.role in ['visitor', 'member', 'mentor', 'chapter_lead', 'super_admin'] &&
+             (data.bio == null || (data.bio is string && data.bio.size() <= 1000)) &&
+             (data.careerStage == null || data.careerStage is string) &&
+             (data.interests is list || data.interests == null) &&
+             (data.helpOffered is list || data.helpOffered == null) &&
+             (data.helpWanted is list || data.helpWanted == null);
+    }
+
+    function isValidEvent(data) {
+      return data.chapterId is string && isValidId(data.chapterId) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.category in ['Game Night', 'Coffee Chat', 'Career Workshop', 'Mentor Mixer', 'Community Gathering'] &&
+             data.dateTime is timestamp &&
+             (data.description == null || data.description is string);
+    }
+
+    // Collection Rules
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // Discovery is a key pillar
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().role == 'visitor' && incoming().createdAt == request.time;
+      allow update: if (isOwner(userId) && isValidUser(incoming()) && 
+                        incoming().role == existing().role && // Prevent self-elevation
+                        incoming().email == existing().email &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().updatedAt == request.time &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bio', 'photoUrl', 'careerStage', 'interests', 'helpOffered', 'helpWanted', 'mentorAvailable', 'chapterId', 'updatedAt'])) ||
+                      isSuperAdmin();
+    }
+
+    match /chapters/{chapterId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidEvent(incoming()) && (getUserData().role == 'chapter_lead' || isSuperAdmin());
+      allow update: if isSignedIn() && (
+        (getUserData().role == 'chapter_lead' && getUserData().chapterId == existing().chapterId && isValidEvent(incoming())) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['rsvps']) && incoming().rsvps.size() <= 500) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && (getUserData().role == 'chapter_lead' && getUserData().chapterId == existing().chapterId || isSuperAdmin());
+    }
+
+    match /mentorshipRequests/{requestId} {
+      allow read: if isSignedIn() && (isOwner(existing().requesterUserId) || isOwner(existing().mentorUserId) || getUserData().role == 'chapter_lead');
+      allow create: if isSignedIn() && isOwner(incoming().requesterUserId) && incoming().status == 'pending' && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && (
+        (isOwner(existing().mentorUserId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes'])) ||
+        isSuperAdmin()
+      );
+    }
+
+    match /resources/{resourceId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (getUserData().role == 'chapter_lead' || isSuperAdmin());
+      allow update, delete: if isSignedIn() && (getUserData().role == 'chapter_lead' && getUserData().chapterId == existing().chapterId || isSuperAdmin());
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isSuperAdmin();
+      allow create: if true; // Public interest form
+      allow update: if isSuperAdmin();
+    }
+  }
+}

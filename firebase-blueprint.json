@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a member, mentor, or chapter lead in the Her Move community.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["visitor", "member", "mentor", "chapter_lead", "super_admin"] },
+        "chapterId": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "careerStage": { "type": "string", "enum": ["student", "early_career", "professional", "senior", "other"] },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "helpOffered": { "type": "array", "items": { "type": "string" } },
+        "helpWanted": { "type": "array", "items": { "type": "string" } },
+        "mentorAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "A local chapter hosted by an institution.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "institutionName": { "type": "string" },
+        "institutionType": { "type": "string" },
+        "city": { "type": "string" },
+        "description": { "type": "string" },
+        "leadUserId": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "institutionName", "leadUserId"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "An event hosted by a chapter.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["Game Night", "Coffee Chat", "Career Workshop", "Mentor Mixer", "Community Gathering"] },
+        "description": { "type": "string" },
+        "dateTime": { "type": "string", "format": "date-time" },
+        "location": { "type": "string" },
+        "capacity": { "type": "number" },
+        "createdBy": { "type": "string" },
+        "rsvps": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["chapterId", "title", "category", "dateTime"]
+    },
+    "MentorshipRequest": {
+      "title": "Mentorship Request",
+      "description": "A request for mentorship between a member and a mentor.",
+      "type": "object",
+      "properties": {
+        "requesterUserId": { "type": "string" },
+        "mentorUserId": { "type": "string" },
+        "topic": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "matched", "closed"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUserId", "mentorUserId", "topic", "status"]
+    },
+    "Resource": {
+      "title": "Resource",
+      "description": "A career or career development resource.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["job", "internship", "resume_help", "workshop", "article"] },
+        "description": { "type": "string" },
+        "link": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "title", "type"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "An interest form or application to join/start a chapter.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "institution": { "type": "string" },
+        "chapterInterest": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/chapters/{chapterId}": {
+      "schema": "Chapter",
+      "description": "Chapter information"
+    },
+    "/events/{eventId}": {
+      "schema": "Event",
+      "description": "Scheduled events"
+    },
+    "/mentorshipRequests/{requestId}": {
+      "schema": "MentorshipRequest",
+      "description": "Requests for mentorship"
+    },
+    "/resources/{resourceId}": {
+      "schema": "Resource",
+      "description": "Career center resources"
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Applications to join Her Move"
+    }
+  }
+}

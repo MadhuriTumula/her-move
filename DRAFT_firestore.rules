@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      // Assuming a hardcoded or specifically marked super admin for the demo
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
+    function isChapterLead(chapterId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'chapter_lead' &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chapterId == chapterId;
+    }
+
+    // Entity Validations
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.email == request.auth.token.email &&
+             data.role in ['visitor', 'member', 'mentor', 'chapter_lead', 'super_admin'] &&
+             (data.bio == null || (data.bio is string && data.bio.size() <= 500)) &&
+             (data.careerStage == null || data.careerStage is string);
+    }
+
+    function isValidEvent(data) {
+      return data.chapterId is string && isValidId(data.chapterId) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.category in ['Game Night', 'Coffee Chat', 'Career Workshop', 'Mentor Mixer', 'Community Gathering'] &&
+             data.dateTime is timestamp;
+    }
+
+    // Collection Rules
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().role == 'visitor';
+      allow update: if (isOwner(userId) && isValidUser(incoming()) && 
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bio', 'photoUrl', 'careerStage', 'interests', 'helpOffered', 'helpWanted', 'mentorAvailable', 'chapterId'])) ||
+                      isSuperAdmin();
+    }
+
+    match /chapters/{chapterId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidEvent(incoming()) && (isChapterLead(incoming().chapterId) || isSuperAdmin());
+      allow update: if isSignedIn() && (
+        (isChapterLead(existing().chapterId) && isValidEvent(incoming())) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['rsvps']) && incoming().rsvps.size() <= 500) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && (isChapterLead(existing().chapterId) || isSuperAdmin());
+    }
+
+    match /mentorshipRequests/{requestId} {
+      allow read: if isSignedIn() && (isOwner(existing().requesterUserId) || isOwner(existing().mentorUserId) || isChapterLead(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chapterId));
+      allow create: if isSignedIn() && isOwner(incoming().requesterUserId) && incoming().status == 'pending';
+      allow update: if isSignedIn() && (isOwner(existing().mentorUserId) || isSuperAdmin());
+    }
+
+    match /resources/{resourceId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (isChapterLead(incoming().chapterId) || isSuperAdmin());
+      allow update, delete: if isSignedIn() && (isChapterLead(existing().chapterId) || isSuperAdmin());
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isSuperAdmin();
+      allow create: if true; // Public interest form
+      allow update: if isSuperAdmin();
+    }
+  }
+}
